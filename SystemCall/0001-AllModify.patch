@@ -1,0 +1,142 @@
+From 385fff37502ec5ee5d9e202af8bacaa68f4902dd Mon Sep 17 00:00:00 2001
+From: Your atleader0419 <a131437422@gmail.com>
+Date: Wed, 16 Oct 2024 05:43:34 +0000
+Subject: [PATCH] finish
+
+---
+ Kbuild                                 |  1 +
+ __NR_revstr/Makefile                   |  1 +
+ __NR_revstr/__NR_revstr.c              | 47 ++++++++++++++++++++++++++
+ arch/x86/entry/syscalls/syscall_64.tbl |  2 +-
+ include/linux/syscalls.h               |  3 +-
+ scripts/setlocalversion                |  4 +--
+ 6 files changed, 53 insertions(+), 5 deletions(-)
+ create mode 100644 __NR_revstr/Makefile
+ create mode 100644 __NR_revstr/__NR_revstr.c
+
+diff --git a/Kbuild b/Kbuild
+index 464b34a08f51..80ccb37ad8c4 100644
+--- a/Kbuild
++++ b/Kbuild
+@@ -97,3 +97,4 @@ obj-$(CONFIG_SAMPLES)	+= samples/
+ obj-$(CONFIG_NET)	+= net/
+ obj-y			+= virt/
+ obj-y			+= $(ARCH_DRIVERS)
++obj-y           += __NR_revstr/
+diff --git a/__NR_revstr/Makefile b/__NR_revstr/Makefile
+new file mode 100644
+index 000000000000..5896ebf183b8
+--- /dev/null
++++ b/__NR_revstr/Makefile
+@@ -0,0 +1 @@
++obj-y := __NR_revstr.o
+diff --git a/__NR_revstr/__NR_revstr.c b/__NR_revstr/__NR_revstr.c
+new file mode 100644
+index 000000000000..dff6db152271
+--- /dev/null
++++ b/__NR_revstr/__NR_revstr.c
+@@ -0,0 +1,47 @@
++#include <linux/kernel.h>
++#include <linux/syscalls.h>
++
++SYSCALL_DEFINE2(__NR_revstr, char *, str, int, n)
++
++{	
++    char* strtmp, km;
++    long ret; 
++
++	if(n<=0){
++	    printk("error: empty string\n");
++	    return -EFAULT;
++	}
++
++	strtmp = kmalloc(sizeof(char)*(n+1), GFP_KERNEL);
++        if(strtmp == NULL){
++        printk("error: allo\n");
++        return -EFAULT;
++	}
++    
++    ret = copy_from_user(strtmp, str, sizeof(char)*(n+1));
++    if(ret){
++        kfree(strtmp);
++        printk("copy write mesg form user error, ret = %d\n", ret);
++        return -EFAULT;
++    }
++    
++    int i;
++    char RevStr[n+1];
++    for(i=0;i<n;i++){
++        RevStr[i] = strtmp[n-i-1];
++    };
++    RevStr[n] = '\0';
++    
++    strcpy(strtmp, RevStr);
++    printk("The original string: %s\n", str);
++    printk("The reversed string: %s\n", strtmp);
++    
++    ret = copy_to_user(str, strtmp, sizeof(char)*(n+1));
++    if(ret){
++        kfree(strtmp);
++        printk("copy dataa to user faild = %d\n", ret);
++        return -EFAULT;
++    }
++    kfree(strtmp);
++    return 0;
++}
+diff --git a/arch/x86/entry/syscalls/syscall_64.tbl b/arch/x86/entry/syscalls/syscall_64.tbl
+index c84d12608cd2..87521860a4ec 100644
+--- a/arch/x86/entry/syscalls/syscall_64.tbl
++++ b/arch/x86/entry/syscalls/syscall_64.tbl
+@@ -372,7 +372,7 @@
+ 448	common	process_mrelease	sys_process_mrelease
+ 449	common	futex_waitv		sys_futex_waitv
+ 450	common	set_mempolicy_home_node	sys_set_mempolicy_home_node
+-
++451 common  __NR_revstr                sys___NR_revstr
+ #
+ # Due to a historical design error, certain syscalls are numbered differently
+ # in x32 as compared to native x86_64.  These syscalls have numbers 512-547.
+diff --git a/include/linux/syscalls.h b/include/linux/syscalls.h
+index a34b0f9a9972..00886a6d6071 100644
+--- a/include/linux/syscalls.h
++++ b/include/linux/syscalls.h
+@@ -753,8 +753,6 @@ asmlinkage long sys_setfsuid(uid_t uid);
+ asmlinkage long sys_setfsgid(gid_t gid);
+ asmlinkage long sys_times(struct tms __user *tbuf);
+ asmlinkage long sys_setpgid(pid_t pid, pid_t pgid);
+-asmlinkage long sys_getpgid(pid_t pid);
+-asmlinkage long sys_getsid(pid_t pid);
+ asmlinkage long sys_setsid(void);
+ asmlinkage long sys_getgroups(int gidsetsize, gid_t __user *grouplist);
+ asmlinkage long sys_setgroups(int gidsetsize, gid_t __user *grouplist);
+@@ -1385,4 +1383,5 @@ int __sys_getsockopt(int fd, int level, int optname, char __user *optval,
+ 		int __user *optlen);
+ int __sys_setsockopt(int fd, int level, int optname, char __user *optval,
+ 		int optlen);
++asmlinkage long sys___NR_revstr( char * str, int n);
+ #endif
+diff --git a/scripts/setlocalversion b/scripts/setlocalversion
+index af4754a35e66..acd7e8c6a0f4 100755
+--- a/scripts/setlocalversion
++++ b/scripts/setlocalversion
+@@ -54,7 +54,7 @@ scm_version()
+ 			# If only the short version is requested, don't bother
+ 			# running further git commands
+ 			if $short; then
+-				echo "+"
++			
+ 				return
+ 			fi
+ 			# If we are past a tagged commit (like
+@@ -139,7 +139,7 @@ elif [ "${LOCALVERSION+set}" != "set" ]; then
+ 	# If the variable LOCALVERSION is set (including being set
+ 	# to an empty string), we don't want to append a plus sign.
+ 	scm=$(scm_version --short)
+-	res="$res${scm:++}"
++	res="$res${scm:+}"
+ fi
+ 
+ echo "$res"
+-- 
+2.43.0
+
